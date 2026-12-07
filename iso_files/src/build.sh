@@ -78,6 +78,28 @@ systemctl disable flatpak-add-fedora-repos.service || :
 %end
 EOF
 
+# Anaconda avbryter om systemd-tmpfiles för /var/home slutar med kod 73 (en mapp
+# kunde inte skapas just då). Mapparna skapas ändå vid första uppstarten av
+# systemd-tmpfiles-setup, så kod 73 godtas på samma sätt som 65 redan gör.
+ANA_INST=$(ls /usr/lib*/python3*/site-packages/pyanaconda/modules/payloads/payload/rpm_ostree/installation.py | head -1)
+sed -i 's/successful_return_codes=(0, 65)/successful_return_codes=(0, 65, 73)/' "$ANA_INST"
+grep -q 'successful_return_codes=(0, 65, 73)' "$ANA_INST"
+
+# --- Svenska och svenskt tangentbord i live-läget -----------------------------
+dnf install -y glibc-langpack-sv || :
+echo 'LANG=sv_SE.UTF-8' >/etc/locale.conf
+echo 'KEYMAP=sv-latin1' >/etc/vconsole.conf
+mkdir -p /etc/X11/xorg.conf.d
+cat >/etc/X11/xorg.conf.d/00-keyboard.conf <<'EOF2'
+Section "InputClass"
+    Identifier "system-keyboard"
+    MatchIsKeyboard "on"
+    Option "XkbLayout" "se"
+EndSection
+EOF2
+mkdir -p /etc/skel/.config
+printf '[Layout]\nLayoutList=se\nUse=true\n' >/etc/skel/.config/kxkbrc
+
 # --- Saker som inte ska köras i live-miljön ----------------------------------
 (
     set +e
@@ -85,7 +107,9 @@ EOF
              bootloader-update.service brew-upgrade.timer brew-update.timer brew-setup.service \
              rpm-ostreed-automatic.timer uupd.timer ublue-guest-user.service \
              ublue-os-media-automount.service ublue-system-setup.service check-sb-key.service \
-             kula-uppdateringskalla.service; do
+             kula-uppdateringskalla.service greenboot-healthcheck.service greenboot-status.service \
+             greenboot-task-runner.service greenboot-grub2-set-counter.service greenboot-rpm-ostree-grub2-check-fallback.service \
+             redboot-auto-reboot.service; do
         systemctl disable "$s" || :
     done
     for s in ublue-flatpak-manager.service podman-auto-update.timer ublue-user-setup.service; do
